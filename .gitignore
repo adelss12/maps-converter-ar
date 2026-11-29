@@ -1,0 +1,32 @@
+# نسخ احتياطية محلية — تُحفظ محليًا ولا ترفع للمستودع
+backup-20261129/
+stable-20261129/
+
+# مجلدات/ملفات الاختبار المؤقتة
+test-samples/
+*.tmp
+*.tmp.js
+verify-links.tmp.js
+
+# ملفات النظام
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# إعدادات المحررات
+.vscode/
+.idea/
+*.code-workspace
+
+# السجلات والبيئة
+*.log
+.env
+.env.*
+*.bak
+*~
+
+# Node إن أضفتِه لاحقًا
+node_modules/
+npm-debug.log*
+yarn-error.log*

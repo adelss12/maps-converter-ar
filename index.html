@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تحويل المواقع بين Google Maps و Apple Maps وخرائط هدهد</title>
+    <!-- إعدادات أيقونة الآيفون -->
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="الخرائط">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="hero">
+      <div class="logo">📍</div>
+      <div>
+        <h1 id="appTitle">تحويل مواقع Google إلى خرائط Apple</h1>
+        <p id="appSubtitle">حوّل مواقعك المحفوظة في خرائط Google إلى قائمة سهلة الفتح في خرائط Apple</p>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="direction-row">
+        <span class="direction-label">اتجاه التحويل:</span>
+        <div class="direction-toggle" role="group" aria-label="اتجاه التحويل">
+          <button type="button" class="dir-btn active" id="dirGoogleToApple">Google → Apple</button>
+          <button type="button" class="dir-btn" id="dirAppleToGoogle">Apple → Google</button>
+          <button type="button" class="dir-btn hudhud" id="dirToHudhud">إلى خرائط هدهد</button>
+        </div>
+      </div>
+      <div class="drop-zone" id="dropZone">
+        <div class="drop-icon">🗺️</div>
+        <h2 id="dropTitle">اختر ملف Google Takeout</h2>
+        <p id="dropDesc">يدعم ملفات JSON أو GeoJSON</p>
+        <button class="primary" id="chooseBtn">اختيار الملف</button>
+        <input id="fileInput" type="file" accept=".json,.geojson,.html,.htm,application/json,text/html" hidden>
+        <small id="fileName">لم يتم اختيار ملف بعد</small>
+      </div>
+      <div class="paste-block">
+        <label class="field-label" id="pasteLabel" for="pasteLinks">أو الصق روابط هنا أو نص المشاركة (الاسم ثم الرابط):</label>
+        <textarea id="pasteLinks" class="paste-area" rows="4" placeholder="اسم المكان&#10;https://maps.google.com/... أو رابط مباشر آخر"></textarea>
+        <div class="paste-actions">
+          <label class="expand-toggle">
+            <input type="checkbox" id="expandShortLinks" checked>
+            <span>توسيع روابط Google القصيرة عبر mapswitch.boo (يتطلب إنترنت، ويُرسل الرابط للخدمة)</span>
+          </label>
+          <button type="button" class="secondary" id="parseLinksBtn">إضافة الروابط إلى القائمة</button>
+        </div>
+        <small class="paste-hint" id="pasteHint">الصق نص المشاركة كاملًا (الاسم في سطر والرابط في الذي يليه)، أو عدة روابط مباشرة كل رابط بسطر.</small>
+        <small class="paste-status" id="pasteStatus"></small>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="placesPanel">
+      <div class="summary-grid">
+        <div class="metric"><strong id="totalCount">0</strong><span>إجمالي المواقع</span></div>
+        <div class="metric good"><strong id="namedCount">0</strong><span>باسم معروف</span></div>
+        <div class="metric"><strong id="recoveredCount">0</strong><span>إحداثيات مستخرجة من الرابط</span></div>
+        <div class="metric warn"><strong id="unresolvedCount">0</strong><span>تحتاج مراجعة</span></div>
+      </div>
+
+      <div class="toolbar">
+        <label class="select-all">
+          <input type="checkbox" id="selectAll" checked>
+          <span>تحديد الكل القابل للتحويل</span>
+        </label>
+        <div class="stats" id="stats">0 من 0 محدد</div>
+      </div>
+
+      <div class="filters">
+        <input id="searchInput" type="search" placeholder="🔎 ابحث بالاسم أو العنوان...">
+        <select id="filterSelect">
+          <option value="all">كل المواقع</option>
+          <option value="named">المواقع المسماة</option>
+          <option value="unnamed">بدون اسم</option>
+          <option value="unresolved">تحتاج مراجعة</option>
+        </select>
+      </div>
+
+      <div class="places" id="placesList"></div>
+
+      <div class="footer-actions">
+        <div class="summary" id="summary"></div>
+        <button class="primary large" id="exportBtn">إنشاء ملف خرائط Apple</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal hidden" id="previewModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="close" id="closeModal" aria-label="إغلاق">×</button>
+      <div class="modal-head">
+        <h2 id="previewTitle">معاينة الموقع</h2>
+        <span class="status-pill" id="previewStatus"></span>
+      </div>
+      <p class="address" id="previewAddress"></p>
+      <p class="coords" id="previewCoords"></p>
+
+      <div id="mapArea"></div>
+
+      <div class="manual-recovery hidden" id="manualRecovery">
+        <h3>استعادة الموقع</h3>
+        <p>ألصق رابط خرائط Google الكامل. إذا احتوى الرابط على إحداثيات المكان نفسه سيتم استخراجها تلقائيًا. أما إذا احتوى فقط على مركز عرض الخريطة، فلن يعتمد البرنامج الموقع قبل موافقتك.</p>
+        <div class="recovery-row">
+          <input id="recoveryInput" type="text" placeholder="الصق رابط خرائط Google أو الإحداثيات">
+          <button class="secondary" id="recoverBtn">تحليل الرابط</button>
+        </div>
+        <p class="recovery-message" id="recoveryMessage"></p>
+
+        <div class="manual-picker hidden" id="manualPicker">
+          <div class="picker-head">
+            <div>
+              <strong>📍 تحديد النقطة يدويًا</strong>
+              <p>اضغط على المكان الصحيح داخل الخريطة. لن يتم اعتماد أي نقطة حتى تضغط «اعتماد هذه النقطة».</p>
+            </div>
+          </div>
+          <div id="pickerMap" class="picker-map"></div>
+          <div class="picker-footer">
+            <span id="pickedCoords">لم يتم اختيار نقطة بعد</span>
+            <button class="primary" id="confirmPicked" disabled>اعتماد هذه النقطة</button>
+          </div>
+        </div>
+      </div>
+
+      <label class="field-label" for="renameInput">اسم الموقع قبل التصدير</label>
+      <input id="renameInput" class="rename" type="text" placeholder="اكتب اسمًا للموقع">
+
+      <div class="modal-actions" id="modalActions">
+        <a id="openApple" class="secondary hidden" target="_blank" rel="noopener"> فتح في خرائط Apple</a>
+        <a id="openGoogle" class="secondary" target="_blank" rel="noopener">فتح الرابط الأصلي في خرائط Google</a>
+        <button class="danger-soft" id="excludePlace">استبعاد هذا الموقع</button>
+        <button class="primary" id="saveName">حفظ التعديلات</button>
+      </div>
+      <p class="privacy-note">الخريطة الخارجية لا تُحمّل إلا عندما تضغط «تحميل المعاينة». قد يتم الاتصال بخدمة الرابط القصير فقط إذا كان خيار «توسيع الروابط القصيرة» مفعّلًا. إغلاق النافذة بـ × يلغي أي تعديل لم تضغط له «حفظ التعديلات».</p>
+    </div>
+  </div>
+
+  <button class="takeout-fab" id="takeoutHelpBtn" type="button" aria-label="كيفية استخراج ملف Google Takeout">
+    <span aria-hidden="true">؟</span>
+    <span>استخراج ملف Google Takeout</span>
+  </button>
+
+  <div class="modal hidden" id="takeoutHelpModal">
+    <div class="modal-card takeout-help-card" role="dialog" aria-modal="true" aria-labelledby="takeoutHelpTitle">
+      <button class="close" id="closeTakeoutHelp" type="button" aria-label="إغلاق">×</button>
+      <div class="modal-head">
+        <div>
+          <h2 id="takeoutHelpTitle">كيف أحصل على ملف المواقع من Google Takeout؟</h2>
+          <p class="address">خطوات مختصرة لاستخراج ملف المواقع المحفوظة.</p>
+        </div>
+      </div>
+      <div class="takeout-steps">
+        <ol>
+          <li>افتح <strong>Google Takeout</strong> من الزر أدناه.</li>
+          <li>اضغط <strong>إلغاء تحديد الكل</strong>.</li>
+          <li>ابحث عن <strong>Saved / المحفوظات</strong> وحددها.</li>
+          <li>اضغط <strong>الخطوة التالية</strong> ثم اختر إعدادات التصدير.</li>
+          <li>اضغط <strong>إنشاء عملية تصدير</strong> وانتظر تجهيز الملف.</li>
+          <li>نزّل الملف وفك الضغط، ثم اختر ملف المواقع بصيغة <strong>JSON أو GeoJSON</strong> في هذه الصفحة.</li>
+        </ol>
+        <p class="help-note">قد تختلف أسماء بعض الخيارات قليلًا حسب لغة حساب Google.</p>
+        <a class="primary takeout-open" href="https://takeout.google.com/" target="_blank" rel="noopener noreferrer">فتح Google Takeout</a>
+      </div>
+      <p class="privacy-note">إغلاق هذه النافذة يكون من زر × فقط.</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+
+  <script src="https://adelss12.github.io/back.js" defer></script>
+</body>
+</html>
