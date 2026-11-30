@@ -3,18 +3,26 @@
 أداة ويب محلية تعمل في المتصفح لتحويل المواقع المحفوظة بين **Google Maps** و**Apple Maps** و**خرائط هدهد**.
 
 ## الاتجاهات المدعومة
-- **Google → Apple**: استيراد ملف Google Takeout بصيغة **JSON أو GeoJSON**، ثم تصدير ملف **HTML** يحتوي روابط فتح المواقع في خرائط Apple (كما كان سابقًا).
-- **Apple → Google**: استيراد ملف **HTML** المُصدّر من هذه الأداة سابقًا (مثل `my_apple_maps.html`) أو **JSON/GeoJSON** يحتوي إحداثيات، ثم تصدير ملف **JSON** بشكل يشبه Google Takeout (`FeatureCollection` مع `properties.google_maps_url` و`location.name/address`).
+- **من Google إلى Apple**: استيراد ملف Google Takeout بصيغة **JSON أو GeoJSON**، ثم تصدير ملف **HTML** يحتوي روابط فتح المواقع في خرائط Apple (كما كان سابقًا).
+- **من Apple إلى Google**: استيراد ملف **HTML** المُصدّر من هذه الأداة سابقًا (مثل `my_apple_maps.html`) أو **JSON/GeoJSON** يحتوي إحداثيات، ثم تصدير ملف **JSON** بشكل يشبه Google Takeout (`FeatureCollection` مع `properties.google_maps_url` و`location.name/address`).
 - **إلى خرائط هدهد**: استيراد ملفات **Google Takeout JSON/GeoJSON** أو ملفات **Apple HTML/JSON**، ثم تصدير ملف **HTML** (`my_hudhud_maps.html`) يحتوي روابط فتح كل موقع في خرائط هدهد.
 
-## رابط هدهد المستخدم في التصدير
-يتم إنشاء رابط ويب هدهد من الإحداثيات بالشكل:
+## روابط هدهد
+- **في ملف التصدير `my_hudhud_maps.html`** تُستخدم روابط مشاركة هدهد التي تفتح التطبيق مباشرة على iPhone وAndroid:
+
+```text
+https://l.hudhud.sa/l/<geohash>
+```
+
+وهي نفس صيغة الروابط التي تنتجها خدمات تحويل روابط Google إلى هدهد.
+
+- **في نافذة المعاينة داخل البرنامج** ما زال رابط الويب المستخدم:
 
 ```text
 https://web.hudhud.sa/preview?lat=LINE&lng=LONG
 ```
 
-وهو نفس الشكل الذي تستخدمه روابط مشاركة الموقع في هدهد عند فتحها على الويب.
+- على iPhone، إن كانت الروابط لا تستجيب عند فتح الملف من معاينة Files، افتح الملف في Safari عبر «مشاركة ← فتح في Safari» ثم اضغط الرابط؛ سينتقل إلى تطبيق هدهد.
 
 ## إدخال الروابط الفردية
 - الصق روابط Google أو Apple أو هدهد، كل رابط في سطر، ثم اضغط «إضافة الروابط إلى القائمة».

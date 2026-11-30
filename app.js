@@ -740,6 +740,33 @@ function hudhudUrl(p){
   if(hasCoords(p)) return `https://web.hudhud.sa/preview?lat=${encodeURIComponent(p.lat)}&lng=${encodeURIComponent(p.lon)}`;
   return "";
 }
+
+const GEOHASH_ALPHABET="0123456789bcdefghjkmnpqrstuvwxyz";
+function geohash(lat,lon,precision=12){
+  let latMin=-90, latMax=90, lonMin=-180, lonMax=180;
+  let hash="", bits=0, bitCount=0, isLon=true;
+  while(hash.length<precision){
+    if(isLon){
+      const mid=(lonMin+lonMax)/2;
+      if(lon>=mid){ bits=(bits<<1)|1; lonMin=mid; }else{ bits=bits<<1; lonMax=mid; }
+    }else{
+      const mid=(latMin+latMax)/2;
+      if(lat>=mid){ bits=(bits<<1)|1; latMin=mid; }else{ bits=bits<<1; latMax=mid; }
+    }
+    isLon=!isLon;
+    bitCount++;
+    if(bitCount===5){
+      hash+=GEOHASH_ALPHABET[bits];
+      bitCount=0; bits=0;
+    }
+  }
+  return hash;
+}
+
+function hudhudAppUrl(p){
+  if(!hasCoords(p)) return "";
+  return `https://l.hudhud.sa/l/${geohash(p.lat,p.lon,12)}`;
+}
 function destinationLink(p){
   if(convertMode==="g2a") return {href:appleUrl(p), text:" فتح في خرائط Apple"};
   if(convertMode==="a2g") return {href:googleMapsUrl(p), text:"فتح في خرائط Google"};
@@ -993,12 +1020,14 @@ $("#saveName").onclick=()=>{
 
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]))}
 
-function buildMapsHtml(chosen,title,urlFn,linkLabel,color){
+function buildMapsHtml(chosen,title,urlFn,linkLabel,color,isHudhud=false){
   const cards=chosen.map(p=>{
     const detail=hasCoords(p)?`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`:`بحث: ${p.searchQuery||p.name}`;
-    return `<article class="card"><div><strong>${esc(p.name)}</strong>${p.address?`<span>${esc(p.address)}</span>`:""}<small>${esc(detail)}</small></div><a href="${esc(urlFn(p))}" target="_blank" rel="noopener">${esc(linkLabel)}</a></article>`;
+    const target=isHudhud?"":' target="_blank" rel="noopener"';
+    return `<article class="card"><div><strong>${esc(p.name)}</strong>${p.address?`<span>${esc(p.address)}</span>`:""}<small>${esc(detail)}</small></div><a href="${esc(urlFn(p))}"${target}>${esc(linkLabel)}</a></article>`;
   }).join("");
-  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f7;margin:0;color:#1d1d1f}.wrap{max-width:800px;margin:auto;padding:24px}h1{font-size:26px}p{color:#666}.card{background:#fff;border:1px solid #e5e5e8;border-radius:16px;padding:14px;margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:12px}.card div{min-width:0}.card strong{display:block}.card span{display:block;color:#666;font-size:13px;margin-top:4px}.card small{display:block;color:#888;direction:ltr;text-align:right;margin-top:5px}.card a{background:${color};color:#fff;text-decoration:none;padding:9px 12px;border-radius:10px;white-space:nowrap}@media(max-width:520px){.card{align-items:stretch;flex-direction:column}.card a{text-align:center}}</style></head><body><main class="wrap"><h1>📍 ${esc(title)}</h1><p>${chosen.length} موقع</p>${cards}</main></body></html>`;
+  const hint=isHudhud?'<p class="hint">على iPhone: إن لم تستجب الروابط من معاينة الملفات، افتح هذا الملف في Safari من قائمة المشاركة.</p>':"";
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f7;margin:0;color:#1d1d1f}.wrap{max-width:800px;margin:auto;padding:24px}h1{font-size:26px}p{color:#666}.hint{font-size:12px;color:#8a8a8e;margin-top:-8px}.card{background:#fff;border:1px solid #e5e5e8;border-radius:16px;padding:14px;margin:10px 0;display:flex;justify-content:space-between;align-items:center;gap:12px}.card div{min-width:0}.card strong{display:block}.card span{display:block;color:#666;font-size:13px;margin-top:4px}.card small{display:block;color:#888;direction:ltr;text-align:right;margin-top:5px}.card a{background:${color};color:#fff;text-decoration:none;padding:9px 12px;border-radius:10px;white-space:nowrap}@media(max-width:520px){.card{align-items:stretch;flex-direction:column}.card a{text-align:center}}</style></head><body><main class="wrap"><h1>📍 ${esc(title)}</h1><p>${chosen.length} موقع</p>${hint}${cards}</main></body></html>`;
 }
 
 function downloadText(text,mime,filename){
@@ -1015,9 +1044,10 @@ exportBtn.onclick=()=>{
     const out=buildMapsHtml(
       chosen,
       title,
-      hudhud?hudhudUrl:appleUrl,
+      hudhud?hudhudAppUrl:appleUrl,
       hudhud?"فتح في خرائط هدهد":"فتح في خرائط Apple",
-      hudhud?"#0a7a4b":"#007aff"
+      hudhud?"#0a7a4b":"#007aff",
+      hudhud
     );
     downloadText(out,"text/html;charset=utf-8",hudhud?"my_hudhud_maps.html":"my_apple_maps.html");
   }else{
