@@ -151,6 +151,61 @@ function parseHudhudUrl(url){
   return null;
 }
 
+const GEOHASH_ALPHABET="0123456789bcdefghjkmnpqrstuvwxyz";
+
+// فك تشفير geohash المحلي المستخدم في روابط l.hudhud.sa/l/<geohash>.
+function decodeGeohash(hash){
+  const s=String(hash||"").toLowerCase();
+  if(!s || !/^[0-9bcdefghjkmnpqrstuvwxyz]+$/.test(s)) return null;
+  let latMin=-90, latMax=90, lonMin=-180, lonMax=180, isLon=true;
+  for(const ch of s){
+    const idx=GEOHASH_ALPHABET.indexOf(ch);
+    if(idx<0) return null;
+    for(let bit=4;bit>=0;bit--){
+      const on=(idx>>bit)&1;
+      if(isLon){
+        const mid=(lonMin+lonMax)/2;
+        if(on) lonMin=mid; else lonMax=mid;
+      }else{
+        const mid=(latMin+latMax)/2;
+        if(on) latMin=mid; else latMax=mid;
+      }
+      isLon=!isLon;
+    }
+  }
+  return {lat:(latMin+latMax)/2, lon:(lonMin+lonMax)/2};
+}
+
+// رابط مكان هدهد الدقيق: https://l.hudhud.sa/p/<place-id>
+function parseHudhudPlaceLink(url){
+  try{
+    const u=new URL(normalizeLink(url));
+    const h=u.hostname.toLowerCase().replace(/^www\./,"");
+    if(h!=="l.hudhud.sa") return null;
+    const m=u.pathname.match(/^\/p\/([A-Za-z0-9]+)\/?$/);
+    if(!m) return null;
+    return {placeId:m[1], url:`https://l.hudhud.sa/p/${m[1]}`};
+  }catch{ return null; }
+}
+
+// رابط دبوس هدهد: /l/<geohash> أو /l/<lat>,<lon>
+function parseHudhudPinLink(url){
+  try{
+    const u=new URL(normalizeLink(url));
+    const h=u.hostname.toLowerCase().replace(/^www\./,"");
+    if(h!=="l.hudhud.sa") return null;
+    const m=u.pathname.match(/^\/l\/([^/]+)\/?$/);
+    if(!m) return null;
+    let raw=m[1];
+    try{ raw=decodeURIComponent(raw); }catch{}
+    if(isCoordinatePairString(raw)){
+      const parts=raw.split(",");
+      return coordsFromTextPair(parts[0],parts[1]);
+    }
+    return decodeGeohash(raw);
+  }catch{ return null; }
+}
+
 function extractQueryLabel(url){
   return extractSearchQueryFromLink(url);
 }
@@ -524,10 +579,38 @@ async function parseLinksText(text){
 
     for(const original of candidates){
       if(!looksLikeLink(original)) continue;
+      const hudhudPlace=convertMode==="to_hudhud"?parseHudhudPlaceLink(original):null;
+      const hudhudPin=hudhudPlace?null:parseHudhudPinLink(original);
+      const prefix=pendingPrefix || cleanSharePrefix(textBeforeFirstUrl(line));
+
+      // روابط هدهد المباشرة: /p/<place-id> مكان محدد بالاسم، و/l/<geohash> دبوس بإحداثيات.
+      if(hudhudPlace || hudhudPin){
+        const label=validNameCandidate(prefix) || "";
+        results.push({
+          name: label || "موقع بدون اسم",
+          address: "",
+          lat: hudhudPin?hudhudPin.lat:null,
+          lon: hudhudPin?hudhudPin.lon:null,
+          coordsKnown: !!hudhudPin,
+          searchQuery: label,
+          source: hudhudPlace?"hudhud_place":"hudhud_url",
+          resolved: true,
+          originalUrl: original,
+          resolvedUrl: hudhudPlace?hudhudPlace.url:original,
+          hudhudAppUrl: hudhudPlace?hudhudPlace.url:"",
+          expansionNote: "",
+          date:"",
+          selected: true,
+          excluded:false,
+          hasOfficialName: !!label
+        });
+        pendingPrefix="";
+        continue;
+      }
+
       const expansion=await expandShortLink(original);
       const url=expansion.url;
       const coords=expansion.coords || extractCoordsFromPastedLink(url);
-      const prefix=pendingPrefix || cleanSharePrefix(textBeforeFirstUrl(line));
       const label=extractNameFromShare(prefix,url);
       const coordsKnown=!!coords;
       // البحث بالاسم يناسب Google وApple وهدهد؛ روابط هدهد الجديدة تحمل الاسم في q.
@@ -695,11 +778,12 @@ function render(){
     const main=document.createElement("div");main.className="place-main";
     const name=document.createElement("div");name.className="place-name";name.textContent=p.name;
     if(["google_url","apple_url","hudhud_url","pasted_url"].includes(p.source)){const b=document.createElement("span");b.className="badge";b.textContent="تم استرجاع الإحداثيات";name.appendChild(b)}
+    if(p.source==="hudhud_place"){const b=document.createElement("span");b.className="badge";b.textContent="مكان محدد في هدهد";name.appendChild(b)}
     if(p.source==="query_text"){const b=document.createElement("span");b.className="badge";b.textContent="بحث بالاسم";name.appendChild(b)}
     if(!p.resolved){const b=document.createElement("span");b.className="badge warn";b.textContent=p.expansionNote||"تحتاج مراجعة";name.appendChild(b)}
     if(p.excluded){const b=document.createElement("span");b.className="badge excluded";b.textContent="مستبعد";name.appendChild(b)}
     const address=document.createElement("div");address.className="place-address";address.textContent=p.address||(!p.resolved?(p.expansionNote||"لا توجد إحداثيات قابلة للاستخراج تلقائيًا"):"");
-    const detail=hasCoords(p)?`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`:(p.searchQuery?`بحث: ${p.searchQuery}`:"—");
+    const detail=hasCoords(p)?`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`:p.hudhudAppUrl?"رابط مكان مباشر في هدهد":(p.searchQuery?`بحث: ${p.searchQuery}`:"—");
     const coords=document.createElement("div");coords.className="place-coords";coords.textContent=detail;
     main.append(name,address,coords);
     const preview=document.createElement("button");preview.className="preview-btn";preview.textContent="📍 معاينة";preview.onclick=()=>showPreview(p.id);
@@ -742,6 +826,7 @@ function hudhudUrl(p){
 }
 
 function hudhudAppUrl(p){
+  if(p && p.hudhudAppUrl) return p.hudhudAppUrl;
   const named=p.name && p.name!=="موقع بدون اسم";
   const query=named?p.name:(hasCoords(p)?`${p.lat},${p.lon}`:"");
   if(!query) return "";
@@ -874,6 +959,8 @@ function showPreview(id){
     previewStatus.textContent="مستبعد";
   }else if(draftPlace.source==="query_text"){
     previewStatus.textContent="بحث بالاسم — يمكنك إضافة إحداثيات";
+  }else if(draftPlace.source==="hudhud_place"){
+    previewStatus.textContent="رابط مكان مباشر في هدهد";
   }else if(coordsKnown){
     const recoveredLabels={google_url:"رابط Google",apple_url:"رابط Apple",hudhud_url:"رابط هدهد",pasted_url:"رابط ملصق"};
     previewStatus.textContent=recoveredLabels[draftPlace.source]
@@ -901,6 +988,8 @@ function showPreview(id){
     if(coordsKnown){
       mapArea.innerHTML=`<div class="map-placeholder"><div><strong>📍 الموقع جاهز للمعاينة</strong><p>للحفاظ على الخصوصية، لن يتم الاتصال بخدمة خرائط خارجية حتى تضغط الزر.</p><button class="secondary" id="loadMapBtn">تحميل المعاينة على الخريطة</button></div></div>`;
       $("#loadMapBtn").onclick=()=>{mapArea.innerHTML=`<iframe class="map-frame" src="${osmEmbedUrl(draftPlace)}" loading="lazy" referrerpolicy="no-referrer"></iframe>`};
+    }else if(draftPlace.source==="hudhud_place"){
+      mapArea.innerHTML=`<div class="unresolved-box"><h3>📍 رابط مكان مباشر في هدهد</h3><p>سيُصدَّر هذا الرابط كما هو ليفتح المكان نفسه باسمه الرسمي داخل تطبيق هدهد، ولا يحتاج إلى إحداثيات.</p></div>`;
     }else{
       mapArea.innerHTML=`<div class="unresolved-box"><h3>🔎 سيُصدَّر كرابط بحث بالاسم</h3><p>لا توجد إحداثيات في الرابط، لكن يمكن فتح الاسم كبحث في الخريطة الهدف. إن أردت إحداثيات دقيقة، ألصقها أو حدّدها على الخريطة ثم احفظ التعديلات.</p></div>`;
     }
@@ -909,7 +998,7 @@ function showPreview(id){
     mapArea.innerHTML=`<div class="unresolved-box"><h3>⚠️ هذا الموقع يحتاج مراجعة</h3><p>${draftPlace.expansionNote?`${draftPlace.expansionNote}. `:""}يمكنك استعادته من رابط أو إدخال الإحداثيات يدويًا. لن يُحفظ أي تغيير إلا بعد الضغط على «حفظ التعديلات».</p></div>`;
   }
 
-  manualRecovery.classList.toggle("hidden",coordsKnown||draftPlace.excluded);
+  manualRecovery.classList.toggle("hidden",coordsKnown||draftPlace.excluded||draftPlace.hudhudAppUrl);
   recoveryInput.value="";
   recoveryMessage.textContent="";
   recoveryMessage.className="recovery-message";
@@ -1002,7 +1091,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 
 function buildMapsHtml(chosen,title,urlFn,linkLabel,color,isHudhud=false){
   const cards=chosen.map(p=>{
-    const detail=hasCoords(p)?`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`:`بحث: ${p.searchQuery||p.name}`;
+    const detail=hasCoords(p)?`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`:p.hudhudAppUrl?"رابط مكان مباشر في هدهد":`بحث: ${p.searchQuery||p.name}`;
     const target=isHudhud?"":' target="_blank" rel="noopener"';
     return `<article class="card"><div><strong>${esc(p.name)}</strong>${p.address?`<span>${esc(p.address)}</span>`:""}<small>${esc(detail)}</small></div><a href="${esc(urlFn(p))}"${target}>${esc(linkLabel)}</a></article>`;
   }).join("");
