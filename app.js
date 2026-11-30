@@ -296,7 +296,7 @@ function linkCandidatesFromLine(line){
 function isShortLink(url){
   try{
     const u=new URL(url), h=u.hostname.toLowerCase().replace(/^www\./,"");
-    return h==="maps.app.goo.gl" || h==="goo.gl" || h==="l.hudhud.sa" || (h==="hudhud.sa" && /^\/l\//.test(u.pathname));
+    return h==="maps.app.goo.gl" || h==="goo.gl" || (h==="l.hudhud.sa" && !/^\/s\/?(?:$|[?#])/.test(u.pathname + u.search)) || (h==="hudhud.sa" && /^\/l\//.test(u.pathname));
   }catch{return false}
 }
 
@@ -530,8 +530,8 @@ async function parseLinksText(text){
       const prefix=pendingPrefix || cleanSharePrefix(textBeforeFirstUrl(line));
       const label=extractNameFromShare(prefix,url);
       const coordsKnown=!!coords;
-      // البحث بالاسم يناسب Google وApple، أما هدهد فيحتاج إحداثيات صريحة.
-      const queryOnly=!coordsKnown && !!label && convertMode!=="to_hudhud";
+      // البحث بالاسم يناسب Google وApple وهدهد؛ روابط هدهد الجديدة تحمل الاسم في q.
+      const queryOnly=!coordsKnown && !!label;
       const canConvert=coordsKnown || queryOnly;
       const source=coordsKnown
         ? (convertMode==="g2a"?"google_url":convertMode==="a2g"?"apple_url":"pasted_url")
@@ -741,31 +741,11 @@ function hudhudUrl(p){
   return "";
 }
 
-const GEOHASH_ALPHABET="0123456789bcdefghjkmnpqrstuvwxyz";
-function geohash(lat,lon,precision=12){
-  let latMin=-90, latMax=90, lonMin=-180, lonMax=180;
-  let hash="", bits=0, bitCount=0, isLon=true;
-  while(hash.length<precision){
-    if(isLon){
-      const mid=(lonMin+lonMax)/2;
-      if(lon>=mid){ bits=(bits<<1)|1; lonMin=mid; }else{ bits=bits<<1; lonMax=mid; }
-    }else{
-      const mid=(latMin+latMax)/2;
-      if(lat>=mid){ bits=(bits<<1)|1; latMin=mid; }else{ bits=bits<<1; latMax=mid; }
-    }
-    isLon=!isLon;
-    bitCount++;
-    if(bitCount===5){
-      hash+=GEOHASH_ALPHABET[bits];
-      bitCount=0; bits=0;
-    }
-  }
-  return hash;
-}
-
 function hudhudAppUrl(p){
-  if(!hasCoords(p)) return "";
-  return `https://l.hudhud.sa/l/${geohash(p.lat,p.lon,12)}`;
+  const named=p.name && p.name!=="موقع بدون اسم";
+  const query=named?p.name:(hasCoords(p)?`${p.lat},${p.lon}`:"");
+  if(!query) return "";
+  return `https://l.hudhud.sa/s?q=${encodeURIComponent(query)}`;
 }
 function destinationLink(p){
   if(convertMode==="g2a") return {href:appleUrl(p), text:" فتح في خرائط Apple"};
