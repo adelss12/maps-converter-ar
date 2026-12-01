@@ -58,7 +58,7 @@ function applyModeUI(){
     dirAppleToGoogle.classList.remove("active");
     dirToHudhud && dirToHudhud.classList.add("active");
     if(pasteLabel) pasteLabel.textContent="أو الصق روابط Google/Apple/هدهد أو نص المشاركة هنا:";
-    if(pasteHint) pasteHint.textContent="الصق رابطًا مباشرًا يحتوي إحداثيات (q / ll / lat,lng / @lat,lon)، أو اكتب الاسم ثم الرابط في السطر الذي يليه. روابط هدهد القصيرة: انسخ الرابط النهائي من شريط العنوان.";
+    if(pasteHint) pasteHint.textContent="الصق رابط Google/Apple أو روابط هدهد (/p/ أو /l/lat,lon أو geohash). للتصدير: عند توفر الإحداثيات + اسم يُنشأ رابط l.hudhud.sa/l/lat,lon?label=...؛ عند غياب الإحداثيات يُستخدم البحث q=....";
     if(manualText) manualText.textContent="ألصق رابط خرائط Google أو Apple أو هدهد، أو الإحداثيات مباشرة بصيغة lat,lon.";
     if(recoveryInputEl) recoveryInputEl.placeholder="الصق رابط خريطة أو lat,lon";
   }
@@ -827,10 +827,15 @@ function hudhudUrl(p){
 
 function hudhudAppUrl(p){
   if(p && p.hudhudAppUrl) return p.hudhudAppUrl;
-  const named=p.name && p.name!=="موقع بدون اسم";
-  const query=named?p.name:(hasCoords(p)?`${p.lat},${p.lon}`:"");
-  if(!query) return "";
-  return `https://l.hudhud.sa/s?q=${encodeURIComponent(query)}`;
+  if(hasCoords(p)){
+    const base = `https://l.hudhud.sa/l/${encodeURIComponent(p.lat + "," + p.lon)}`;
+    const label = (p.name && p.name !== "موقع بدون اسم") ? String(p.name).trim() : "";
+    if(label) return base + `?label=${encodeURIComponent(label)}`;
+    return base;
+  }
+  const named = p.name && p.name !== "موقع بدون اسم";
+  if(named) return `https://l.hudhud.sa/s?q=${encodeURIComponent(p.name)}`;
+  return "";
 }
 function destinationLink(p){
   if(convertMode==="g2a") return {href:appleUrl(p), text:" فتح في خرائط Apple"};
